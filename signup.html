@@ -1,0 +1,375 @@
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create An Account</title>
+    <link rel="stylesheet" href="BOOTSTRAP/bootstrap.css">
+    <!-- font awesome css -->
+    <link rel="stylesheet" href="BOOTSTRAP/all.min.css">
+    <link rel="stylesheet" href="CSS/nav.css">
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/2.1.3/jquery.min.js"></script>
+    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.5/js/bootstrap.min.js"></script>
+    <script src="JS/Signup.js"></script>
+    <style>
+        /* progress bar css code */
+        .login-link {
+            width: 75%;
+            margin: auto;
+            font-family: sans-serif;
+        }
+
+        .step-wizard {
+
+            height: 200px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .step-wizard-list {
+            background: #fff;
+            box-shadow: 0 15px 25px rgba(0, 0, 0, 0.1);
+            color: #333;
+            list-style-type: none;
+            border-radius: 10px;
+            display: flex;
+            padding: 20px 10px;
+            position: relative;
+            z-index: 10;
+        }
+
+        .step-wizard-item {
+            padding: 0 20px;
+            flex-basis: 0;
+            -webkit-box-flex: 1;
+            -ms-flex-positive: 1;
+            flex-grow: 1;
+            max-width: 100%;
+            display: flex;
+            flex-direction: column;
+            text-align: center;
+            min-width: 170px;
+            position: relative;
+        }
+
+        .step-wizard-item+.step-wizard-item:after {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 19px;
+            background: #21d4fd;
+            width: 100%;
+            height: 2px;
+            transform: translateX(-50%);
+            z-index: -10;
+        }
+
+        .progress-count {
+            height: 40px;
+            width: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-weight: 600;
+            margin: 0 auto;
+            position: relative;
+            z-index: 10;
+            color: transparent;
+        }
+
+        .progress-count:after {
+            content: "";
+            height: 40px;
+            width: 40px;
+            background: #21d4fd;
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            z-index: -10;
+        }
+
+        .progress-count:before {
+            content: "";
+            height: 10px;
+            width: 20px;
+            border-left: 3px solid #fff;
+            border-bottom: 3px solid #fff;
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -60%) rotate(-45deg);
+            transform-origin: center center;
+        }
+
+        .progress-label {
+            font-size: 14px;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+
+        .current-item .progress-count:before,
+        .current-item~.step-wizard-item .progress-count:before {
+            display: none;
+        }
+
+        .current-item~.step-wizard-item .progress-count:after {
+            height: 10px;
+            width: 10px;
+        }
+
+        .current-item~.step-wizard-item .progress-label {
+            opacity: 0.5;
+        }
+
+        .current-item .progress-count:after {
+            background: #fff;
+            border: 2px solid #21d4fd;
+        }
+
+        .current-item .progress-count {
+            color: #21d4fd;
+        }
+
+
+        /*Multi-step form css code  */
+
+        #regiration_form fieldset:not(:first-of-type) {
+            display: none;
+        }
+
+        fieldset {
+            text-align: center;
+            align-items: center;
+
+        }
+
+        .step1-div {
+            border: 1px solid black;
+            border-radius: 10px;
+            /* width: 50%; */
+            margin: auto;
+        }
+
+        .field {
+            border: 1px solid black;
+            border-radius: 10px;
+            margin: auto;
+            width: 30%;
+            margin-top: 4%;
+            padding-bottom: 1%;
+        }
+
+        .input {
+            width: 95%;
+            margin: auto;
+            margin-top: 3%;
+            margin-bottom: 3%;
+        }
+
+        form {
+            margin-bottom: 8%;
+            margin-top: 0%;
+        }
+
+        .has_error {
+            border-color: #cc0000;
+
+        }
+    </style>
+</head>
+
+<body class="signup-body">
+
+    <nav>
+        <a href="index.php" class="navbar-brand">
+            <img src="images/logo.png" class="d-inline-block align-top" width="150px" height="60px">
+        </a>
+        <ul>
+            <li><a href="index.php">Home</a></li>
+            <li><a href="#">Fund Transfer</a></li>
+            <li><a href="EMIcalc.php">EMI Calculator</a></li>
+            <li><a href="AboutUs.php">About Us</a></li>
+        </ul>
+        <img src="images/profile.jpg" alt="profile" class="profile-pic">
+    </nav>
+
+
+
+    <section class="step-wizard col-4 m-auto">
+        <ul class="step-wizard-list">
+            <li class="step-wizard-item current-item" id="step1">
+                <span class="progress-count">1</span>
+                <span class="progress-label">Contact Details</span>
+            </li>
+            <li class="step-wizard-item" id="step2">
+                <span class="progress-count">2</span>
+                <span class="progress-label">Personal Details</span>
+            </li>
+            <li class="step-wizard-item" id="step3">
+                <span class="progress-count">3</span>
+                <span class="progress-label">Password</span>
+            </li>
+            <li class="step-wizard-item" id="step4">
+                <span class="progress-count">4</span>
+                <span class="progress-label">TPin</span>
+            </li>
+        </ul>
+    </section>
+
+
+    <form id="regiration_form" action="signup.php" enctype="multipart/form-data" method="post">
+        <fieldset class="field">
+
+            <h2>Create your account</h2>
+            <div class="input-group input">
+                <span class="input-group-text"><i class="fa-solid fa-envelope"></i></span>
+                <input type="email" class="form-control" id="email" name="email" placeholder="Email Address" required>
+                <span id="error_email"></span>
+            </div>
+            <div class="input-group input">
+                <span class="input-group-text"><i class="fa-solid fa-phone"></i></span>
+                <input type="tel" class="form-control" id="phno" name="phno" placeholder="Mobile Number" required
+                    maxlength="10">
+            </div>
+
+            <input type="button" name="password" class="next btn btn-primary next1" value="Next" id="next1" />
+            <hr>
+            <div>
+                <label for="">Already have an account? <a href="login.php">Log In</a></label>
+            </div>
+
+
+        </fieldset>
+        <fieldset class="field">
+            <h2>Add Personnel Details</h2>
+            <div class="input-group input">
+                <span class="input-group-text"><i class="fa fa-user"></i></span>
+                <input type="text" class="form-control" name="fname" id="fname" placeholder="First Name" required>
+            </div>
+            <div class="input-group input">
+                <span class="input-group-text"><i class="fa fa-user"></i></span>
+                <input type="text" class="form-control" name="lname" id="lname" placeholder="Last Name" required>
+            </div>
+
+
+
+            <div class="input-group input">
+                <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
+                <input type="date" class="form-control" id="dob" name="dob" required>
+            </div>
+            <div class="gender input-group input">
+                <span class="input-group-text"><i class="fa-solid fa-venus-mars"></i></span>
+                <select class="form-select" aria-label="Default select example" id="gender" name="gender" required>
+                    <option selected>Select Gender</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Others">Others</option>
+                </select>
+            </div>
+
+
+            <div class="mb-3 input">
+                <label for="formFileSm" class="form-label">Profile Photo</label>
+                <input class="form-control form-control-sm" id="profile" type="file" name="profile" required>
+            </div>
+
+            <div class="address-div input">
+                <label for="address" class="form-label">Present Address</label>
+                <textarea class="form-control" name="address" id="address" cols="38" rows="5" required></textarea>
+            </div>
+
+
+            <input type="button" name="previous" class="previous btn btn-primary" value="Previous" />
+            <input type="button" name="next" class="next btn btn-primary" value="Next" />
+
+        </fieldset>
+        <fieldset class="field">
+
+
+            <h2>Create Password To Login</h2>
+            <div class="input-group input">
+                <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
+                <input type="password" class="form-control" id="password" name="password" placeholder="Password"
+                    minlength="8" required>
+            </div>
+            <div class="input-group input">
+                <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
+                <input type="password" class="form-control" id="confirm_password" name="confirm_password"
+                    placeholder="Confirm Password" minlength="8" required>
+            </div>
+            <input type="button" name="previous" class="previous btn btn-primary" value="Previous" />
+            <input type="button" name="password" class="next btn btn-primary" value="Next" />
+
+
+        </fieldset>
+        <fieldset class="field">
+            <h2>Create Tpin For Transaction</h2>
+            <div class="input-group input">
+                <span class="input-group-text"><i class="fa-solid fa-key"></i></span>
+                <input type="password" class="form-control" id="tpin" name="tpin" placeholder="Tpin" maxlength="4"
+                    minlength="4" required>
+            </div>
+            <div class="input-group input">
+                <span class="input-group-text"><i class="fa-solid fa-key"></i></span>
+                <input type="password" class="form-control" id="confirm_tpin" name="confirm_tpin"
+                    placeholder="Confirm Tpin" maxlength="4" minlength="4" required>
+            </div>
+
+            <input type="button" name="previous" class="previous btn btn-primary" value="Previous" />
+            <input type="submit" name="submit" class="submit btn btn-success" value="Submit" />
+        </fieldset>
+    </form>
+
+
+
+
+
+    <script>
+        $(document).ready(function () {
+            var current = 1, current_step, next_step, steps;
+            steps = $("fieldset").length;
+            $(".next").click(function () {
+
+                current_step = $(this).parent();
+                next_step = $(this).parent().next();
+                next_step.show();
+                current_step.hide();
+                setProgressBar(++current);
+                updateStepWizard(current);
+            });
+            $(".previous").click(function () {
+                current_step = $(this).parent();
+                next_step = $(this).parent().prev();
+                next_step.show();
+                current_step.hide();
+                setProgressBar(--current);
+                updateStepWizard(current);
+            });
+
+            updateStepWizard(current);
+            // Change progress bar action
+            function setProgressBar(curStep) {
+                var percent = parseFloat(100 / steps) * curStep;
+                percent = percent.toFixed();
+                $(".progress-bar")
+                    .css("width", percent + "%")
+                    .html(percent + "%");
+            }
+            // Update step wizard
+            function updateStepWizard(curStep) {
+                $(".step-wizard-item").removeClass("current-item");
+                $("#step" + curStep).addClass("current-item");
+            }
+
+
+        });
+
+
+    </script>
+
+</body>
+
+</html>

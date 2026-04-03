@@ -1,0 +1,5 @@
+captcha generator =https://www.codingnepalweb.com/captcha-generator-html-css-javascript/
+
+password strengt = https://www.codingnepalweb.com/password-validation-check-html-javascript/
+
+otp = https://www.codingnepalweb.com/otp-verification-form-html-css-javascript/

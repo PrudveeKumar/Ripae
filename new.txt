@@ -1,0 +1,386 @@
+import os
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.metrics import confusion_matrix, classification_report, roc_curve, auc
+from sklearn.utils.class_weight import compute_class_weight
+import tensorflow as tf
+from tensorflow.keras.models import Sequential, Model
+from tensorflow.keras.layers import Conv2D, MaxPooling2D, Flatten, Dense, Dropout, BatchNormalization
+from tensorflow.keras.layers import GlobalAveragePooling2D, Input
+from tensorflow.keras.applications import EfficientNetB0, ResNet50V2
+from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau, ModelCheckpoint
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+
+# Paths
+train_normal_path = '/content/dataset/RIM-ONE_DL_images/partitioned_by_hospital/training_set/normal'
+train_glaucoma_path = '/content/dataset/RIM-ONE_DL_images/partitioned_by_hospital/training_set/glaucoma'
+test_normal_path = '/content/dataset/RIM-ONE_DL_images/partitioned_by_hospital/test_set/normal'
+test_glaucoma_path = '/content/dataset/RIM-ONE_DL_images/partitioned_by_hospital/test_set/glaucoma'
+
+# Enhanced image preprocessing function
+def enhance_retinal_image(img):
+    # Convert to lab color space
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    
+    # Split the LAB channels
+    l, a, b = cv2.split(lab)
+    
+    # Apply CLAHE to L channel
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    cl = clahe.apply(l)
+    
+    # Merge the CLAHE enhanced L-channel with the original A and B channels
+    enhanced_lab = cv2.merge((cl, a, b))
+    
+    # Convert back to BGR
+    enhanced_bgr = cv2.cvtColor(enhanced_lab, cv2.COLOR_LAB2BGR)
+    
+    return enhanced_bgr
+
+# Load images with enhancement
+def load_images(folder, label, enhance=True):
+    images, labels = [], []
+    for filename in os.listdir(folder):
+        img = cv2.imread(os.path.join(folder, filename))
+        if img is not None:
+            if enhance:
+                img = enhance_retinal_image(img)
+            img = cv2.resize(img, (224, 224))
+            img = img / 255.0
+            images.append(img)
+            labels.append(label)
+    return images, labels
+
+# Load training data with enhancement
+print("Loading and enhancing training images...")
+train_normal_imgs, train_normal_labels = load_images(train_normal_path, 0)
+train_glaucoma_imgs, train_glaucoma_labels = load_images(train_glaucoma_path, 1)
+
+# Load testing data with enhancement
+print("Loading and enhancing testing images...")
+test_normal_imgs, test_normal_labels = load_images(test_normal_path, 0)
+test_glaucoma_imgs, test_glaucoma_labels = load_images(test_glaucoma_path, 1)
+
+# Combine
+X_train = np.array(train_normal_imgs + train_glaucoma_imgs)
+y_train = np.array(train_normal_labels + train_glaucoma_labels)
+X_test = np.array(test_normal_imgs + test_glaucoma_imgs)
+y_test = np.array(test_normal_labels + test_glaucoma_labels)
+
+print(f"Training images: {X_train.shape[0]}")
+print(f"Testing images: {X_test.shape[0]}")
+print(f"Training normal: {len(train_normal_imgs)}, Training glaucoma: {len(train_glaucoma_imgs)}")
+print(f"Testing normal: {len(test_normal_imgs)}, Testing glaucoma: {len(test_glaucoma_imgs)}")
+
+# Calculate class weights to handle class imbalance
+class_weights = compute_class_weight('balanced', classes=np.unique(y_train), y=y_train)
+class_weight_dict = {i: weight for i, weight in enumerate(class_weights)}
+print(f"Class weights: {class_weight_dict}")
+
+# Enhanced Data Augmentation
+datagen = ImageDataGenerator(
+    rotation_range=20,
+    width_shift_range=0.2,
+    height_shift_range=0.2,
+    shear_range=0.2,
+    zoom_range=0.2,
+    horizontal_flip=True,
+    vertical_flip=True,  # Add vertical flip
+    brightness_range=[0.8, 1.2],  # Add brightness variation
+    fill_mode='nearest')
+
+# Create a transfer learning model with EfficientNetB0
+def create_transfer_model():
+    # Load pre-trained model
+    base_model = EfficientNetB0(weights='imagenet', include_top=False, input_shape=(224, 224, 3))
+    
+    # Freeze base model
+    base_model.trainable = False
+    
+    # Create model
+    inputs = Input(shape=(224, 224, 3))
+    x = base_model(inputs, training=False)
+    x = GlobalAveragePooling2D()(x)
+    x = BatchNormalization()(x)
+    x = Dense(512, activation='relu')(x)
+    x = Dropout(0.5)(x)
+    x = Dense(256, activation='relu')(x)
+    x = Dropout(0.3)(x)
+    outputs = Dense(1, activation='sigmoid')(x)
+    
+    model = Model(inputs, outputs)
+    
+    model.compile(
+        optimizer=tf.keras.optimizers.Adam(learning_rate=0.0001),
+        loss='binary_crossentropy',
+        metrics=['accuracy', tf.keras.metrics.AUC(), tf.keras.metrics.Precision(), tf.keras.metrics.Recall()]
+    )
+    
+    return model, base_model
+
+# Create model
+model, base_model = create_transfer_model()
+model.summary()
+
+# Callbacks
+early_stopping = EarlyStopping(monitor='val_loss', patience=15, restore_best_weights=True)
+reduce_lr = ReduceLROnPlateau(monitor='val_loss', factor=0.2, patience=5, min_lr=1e-6)
+model_checkpoint = ModelCheckpoint('best_glaucoma_model.h5', monitor='val_auc', mode='max', save_best_only=True)
+
+# Train model with data augmentation - Phase 1 (frozen base model)
+batch_size = 16
+epochs = 30
+
+# Use data augmentation
+train_generator = datagen.flow(X_train, y_train, batch_size=batch_size)
+
+print("Phase 1: Training with frozen base model")
+history_phase1 = model.fit(
+    train_generator,
+    steps_per_epoch=len(X_train) // batch_size,
+    epochs=epochs,
+    validation_data=(X_test, y_test),
+    callbacks=[early_stopping, reduce_lr, model_checkpoint],
+    class_weight=class_weight_dict
+)
+
+# Unfreeze some layers for fine-tuning
+print("Unfreezing the last 30 layers of the base model for fine-tuning")
+for layer in base_model.layers[-30:]:
+    layer.trainable = True
+
+# Recompile with lower learning rate
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(learning_rate=1e-5),
+    loss='binary_crossentropy',
+    metrics=['accuracy', tf.keras.metrics.AUC(), tf.keras.metrics.Precision(), tf.keras.metrics.Recall()]
+)
+
+# Phase 2: Fine-tuning
+print("Phase 2: Fine-tuning")
+history_phase2 = model.fit(
+    train_generator,
+    steps_per_epoch=len(X_train) // batch_size,
+    epochs=15,
+    validation_data=(X_test, y_test),
+    callbacks=[early_stopping, reduce_lr, model_checkpoint],
+    class_weight=class_weight_dict
+)
+
+# Load the best model
+model = tf.keras.models.load_model('best_glaucoma_model.h5')
+
+# Evaluate model
+test_loss, test_accuracy, test_auc, test_precision, test_recall = model.evaluate(X_test, y_test)
+print(f"Test Accuracy: {test_accuracy:.4f}")
+print(f"Test AUC: {test_auc:.4f}")
+print(f"Test Precision: {test_precision:.4f}")
+print(f"Test Recall: {test_recall:.4f}")
+
+# Test Time Augmentation for improved prediction
+def test_time_augmentation(model, image, num_augmentations=10):
+    # Create a batch of the original image
+    image_batch = np.expand_dims(image, axis=0)
+    
+    # Create TTA generator
+    datagen_tta = ImageDataGenerator(
+        rotation_range=15,
+        width_shift_range=0.1,
+        height_shift_range=0.1,
+        zoom_range=0.1,
+        horizontal_flip=True,
+        fill_mode='nearest')
+    
+    # Get augmented images
+    augmented_images = []
+    for i, batch in enumerate(datagen_tta.flow(image_batch, batch_size=1)):
+        augmented_images.append(batch[0])
+        if i >= num_augmentations-1:
+            break
+    
+    # Make predictions on augmented images
+    predictions = model.predict(np.array(augmented_images))
+    
+    # Average the predictions
+    final_prediction = np.mean(predictions)
+    return final_prediction
+
+# Apply TTA to test set
+print("Applying Test Time Augmentation...")
+y_pred_prob_tta = np.array([test_time_augmentation(model, img) for img in X_test])
+y_pred_tta = (y_pred_prob_tta > 0.5).astype(int)
+
+# Make regular predictions for comparison
+y_pred_prob = model.predict(X_test).flatten()
+y_pred = (y_pred_prob > 0.5).astype(int)
+
+# Compare TTA vs regular predictions
+print("\nRegular Prediction Classification Report:")
+print(classification_report(y_test, y_pred, target_names=['Normal', 'Glaucoma']))
+
+print("\nTest Time Augmentation Classification Report:")
+print(classification_report(y_test, y_pred_tta, target_names=['Normal', 'Glaucoma']))
+
+# Plot training history - combine Phase 1 and Phase 2
+def plot_combined_history(history1, history2=None):
+    # Combine histories if provided
+    if history2:
+        # Get the last epoch values from history1
+        acc1 = history1.history['accuracy']
+        val_acc1 = history1.history['val_accuracy']
+        loss1 = history1.history['loss']
+        val_loss1 = history1.history['val_loss']
+        
+        # Get history2 values
+        acc2 = history2.history['accuracy']
+        val_acc2 = history2.history['val_accuracy']
+        loss2 = history2.history['loss']
+        val_loss2 = history2.history['val_loss']
+        
+        # Combine histories
+        acc = acc1 + acc2
+        val_acc = val_acc1 + val_acc2
+        loss = loss1 + loss2
+        val_loss = val_loss1 + val_loss2
+        
+        # Create epochs range
+        epochs_range = range(1, len(acc) + 1)
+    else:
+        # Use just the first history
+        acc = history1.history['accuracy']
+        val_acc = history1.history['val_accuracy']
+        loss = history1.history['loss']
+        val_loss = history1.history['val_loss']
+        epochs_range = range(1, len(acc) + 1)
+    
+    # Create the plots
+    plt.figure(figsize=(12, 5))
+    
+    # Plot accuracy
+    plt.subplot(1, 2, 1)
+    plt.plot(epochs_range, acc, label='Training Accuracy')
+    plt.plot(epochs_range, val_acc, label='Validation Accuracy')
+    plt.title('Model Accuracy')
+    plt.xlabel('Epoch')
+    plt.ylabel('Accuracy')
+    plt.legend()
+    
+    # Plot loss
+    plt.subplot(1, 2, 2)
+    plt.plot(epochs_range, loss, label='Training Loss')
+    plt.plot(epochs_range, val_loss, label='Validation Loss')
+    plt.title('Model Loss')
+    plt.xlabel('Epoch')
+    plt.ylabel('Loss')
+    plt.legend()
+    
+    plt.tight_layout()
+    plt.show()
+
+# Plot combined training history
+plot_combined_history(history_phase1, history_phase2)
+
+# Plot ROC curve with TTA
+fpr, tpr, _ = roc_curve(y_test, y_pred_prob)
+fpr_tta, tpr_tta, _ = roc_curve(y_test, y_pred_prob_tta)
+roc_auc = auc(fpr, tpr)
+roc_auc_tta = auc(fpr_tta, tpr_tta)
+
+plt.figure(figsize=(8, 6))
+plt.plot(fpr, tpr, color='blue', lw=2, label=f'ROC curve (AUC = {roc_auc:.3f})')
+plt.plot(fpr_tta, tpr_tta, color='green', lw=2, label=f'ROC curve with TTA (AUC = {roc_auc_tta:.3f})')
+plt.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
+plt.xlim([0.0, 1.0])
+plt.ylim([0.0, 1.05])
+plt.xlabel('False Positive Rate')
+plt.ylabel('True Positive Rate')
+plt.title('Receiver Operating Characteristic (ROC) Curve')
+plt.legend(loc='lower right')
+plt.show()
+
+# Function to visualize model predictions with gradcam
+def apply_gradcam(model, img, layer_name='block7a_project_conv'):
+    # Create a model that maps the input to the activations of the last conv layer
+    grad_model = tf.keras.models.Model(
+        inputs=[model.inputs],
+        outputs=[model.get_layer(layer_name).output, model.output]
+    )
+    
+    # Prepare the image
+    img_array = np.expand_dims(img, axis=0)
+    
+    # Compute gradients
+    with tf.GradientTape() as tape:
+        conv_outputs, predictions = grad_model(img_array)
+        class_idx = 0 if predictions[0][0] < 0.5 else 1
+        loss = predictions[:, 0] if class_idx == 1 else 1 - predictions[:, 0]
+        
+    # Extract gradients
+    grads = tape.gradient(loss, conv_outputs)
+    
+    # Global average pooling
+    pooled_grads = tf.reduce_mean(grads, axis=(0, 1, 2))
+    
+    # Weight the channels by corresponding gradients
+    conv_outputs = conv_outputs[0]
+    heatmap = tf.reduce_sum(tf.multiply(pooled_grads, conv_outputs), axis=-1)
+    
+    # Post-process heatmap
+    heatmap = tf.maximum(heatmap, 0) / tf.math.reduce_max(heatmap)
+    heatmap = heatmap.numpy()
+    
+    # Resize heatmap to match image dimensions
+    heatmap = cv2.resize(heatmap, (img.shape[1], img.shape[0]))
+    
+    # Convert heatmap to RGB
+    heatmap = np.uint8(255 * heatmap)
+    heatmap = cv2.applyColorMap(heatmap, cv2.COLORMAP_JET)
+    
+    # Superimpose heatmap on original image
+    img_bgr = cv2.cvtColor((img * 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+    superimposed_img = cv2.addWeighted(img_bgr, 0.6, heatmap, 0.4, 0)
+    superimposed_img = cv2.cvtColor(superimposed_img, cv2.COLOR_BGR2RGB)
+    
+    return superimposed_img
+
+# Function to visualize predictions with gradcam
+def visualize_predictions_with_gradcam(X, y_true, model, num_images=6):
+    indices = np.random.choice(range(len(X)), min(num_images, len(X)), replace=False)
+    
+    y_pred_prob_tta = np.array([test_time_augmentation(model, X[idx]) for idx in indices])
+    y_pred_tta = (y_pred_prob_tta > 0.5).astype(int)
+    
+    plt.figure(figsize=(15, 12))
+    for i, idx in enumerate(indices):
+        # Get original image and prediction
+        orig_img = X[idx]
+        true_label = "Glaucoma" if y_true[idx] == 1 else "Normal"
+        pred_label = "Glaucoma" if y_pred_tta[i] == 1 else "Normal"
+        color = "green" if y_true[idx] == y_pred_tta[i] else "red"
+        
+        # Get gradcam visualization
+        gradcam_img = apply_gradcam(model, orig_img)
+        
+        # Display original image
+        plt.subplot(3, 4, i*2+1)
+        plt.imshow(orig_img)
+        plt.title(f"True: {true_label}\nPred: {pred_label} ({y_pred_prob_tta[i]:.2f})", color=color)
+        plt.axis('off')
+        
+        # Display gradcam visualization
+        plt.subplot(3, 4, i*2+2)
+        plt.imshow(gradcam_img)
+        plt.title("GradCAM Visualization", color=color)
+        plt.axis('off')
+        
+    plt.tight_layout()
+    plt.show()
+
+# Visualize predictions with GradCAM
+print("Generating predictions with GradCAM visualization...")
+visualize_predictions_with_gradcam(X_test, y_test, model)
+
+# Save the model
+model.save('improved_glaucoma_detection_model.h5')
+print("Model saved successfully as 'improved_glaucoma_detection_model.h5'!")
